@@ -110,8 +110,15 @@ pub const TensorLikeMetadata = tensor_types.TensorLikeMetadata;
 
 pub const EndiannessMode = stream_writer.EndiannessMode;
 
+pub const default_max_metadata_bytes: usize = 64 * 1024 * 1024;
+pub const default_max_body_bytes: usize = 1024 * 1024 * 1024;
+
 pub const ReaderOptions = struct {
     endianness_mode: EndiannessMode = .strict,
+    /// Maximum encoded FlatBuffer metadata size accepted for one IPC message.
+    max_metadata_bytes: usize = default_max_metadata_bytes,
+    /// Maximum encoded body size accepted for one IPC message.
+    max_body_bytes: usize = default_max_body_bytes,
 };
 
 pub const OwnedTensorLikeMessage = struct {
@@ -283,7 +290,8 @@ const MessageWithBody = struct {
 fn readMessageOptional(self: anytype) (StreamError || fbs_lite_builder.PackError || format.IoError(@TypeOf(self.reader)) || error{ EndOfStream, OutOfMemory })!?MessageWithBody {
     const meta_len_opt = try format.readMessageLength(self.reader);
     if (meta_len_opt == null) return null;
-    const meta_len = meta_len_opt.?;
+    const meta_len = std.math.cast(usize, meta_len_opt.?) orelse return StreamError.ResourceLimitExceeded;
+    if (meta_len > self.options.max_metadata_bytes) return StreamError.ResourceLimitExceeded;
 
     var meta_buf_owned = try OwnedBuffer.init(self.allocator, meta_len);
     errdefer meta_buf_owned.deinit();
@@ -303,6 +311,7 @@ fn readMessageOptional(self: anytype) (StreamError || fbs_lite_builder.PackError
 
     var body_shared: ?array_data.SharedBuffer = null;
     const body_len = std.math.cast(usize, envelope.body_length) orelse return StreamError.InvalidBody;
+    if (body_len > self.options.max_body_bytes) return StreamError.ResourceLimitExceeded;
     if (body_len > 0) {
         var body_buf = try OwnedBuffer.init(self.allocator, body_len);
         errdefer body_buf.deinit();
@@ -320,6 +329,35 @@ test "ipc reader flatbuffer sanity guard rejects out-of-bounds root offset" {
         0xff, 0xff, 0xff, 0xff,
     };
     try std.testing.expect(!fbs_lite_verify.isSaneTable(malformed[0..]));
+}
+
+test "ipc reader rejects metadata over configured limit before allocation" {
+    const allocator = std.testing.allocator;
+    var prefix: [4]u8 = undefined;
+    std.mem.writeInt(u32, &prefix, 1024, .little);
+
+    var input = std.Io.Reader.fixed(&prefix);
+    var reader = StreamReader(@TypeOf(&input)).initWithOptions(allocator, &input, .{
+        .max_metadata_bytes = 16,
+    });
+    defer reader.deinit();
+
+    try std.testing.expectError(StreamError.ResourceLimitExceeded, readMessageOptional(reader));
+}
+
+test "ipc reader rejects body over configured limit before allocation" {
+    const allocator = std.testing.allocator;
+    var encoded = std.Io.Writer.Allocating.init(allocator);
+    defer encoded.deinit();
+    try appendSchemaMessageWithBody(allocator, &encoded.writer, .V5, 2, null);
+
+    var input = std.Io.Reader.fixed(encoded.written());
+    var reader = StreamReader(@TypeOf(&input)).initWithOptions(allocator, &input, .{
+        .max_body_bytes = 1,
+    });
+    defer reader.deinit();
+
+    try std.testing.expectError(StreamError.ResourceLimitExceeded, readMessageOptional(reader));
 }
 
 fn readMessage(self: anytype) (StreamError || fbs_lite_builder.PackError || format.IoError(@TypeOf(self.reader)) || error{ EndOfStream, OutOfMemory })!MessageWithBody {

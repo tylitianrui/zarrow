@@ -13,6 +13,7 @@ pub const StreamError = error{
     SchemaNotRead,
     InvalidMetadata,
     InvalidBody,
+    ResourceLimitExceeded,
 };
 
 pub const Alignment: usize = 8;
