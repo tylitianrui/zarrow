@@ -96,9 +96,10 @@ def main() -> None:
     schema, batches = make_multi_batch()
     write_stream(out_dir / "pyarrow_multi_batch_stream.arrow", schema, batches)
 
+    python_version = f"{sys.version_info.major}.{sys.version_info.minor}"
     version_path = out_dir / "pyarrow_version.txt"
     version_path.write_text(
-        f"python {sys.version.split()[0]}\npyarrow {pa.__version__}\n",
+        f"python {python_version}\npyarrow {pa.__version__}\n",
         encoding="utf-8",
     )
 
