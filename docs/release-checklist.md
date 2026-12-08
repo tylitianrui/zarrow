@@ -8,6 +8,8 @@
 - `MINOR`: backward-compatible features.
 - `PATCH`: backward-compatible bug fixes and internal improvements.
 
+Name release tags `zig<major>.<minor>-v<zarrow-version>`, for example `zig0.16-v0.0.1` for zarrow `0.0.1` targeting Zig `0.16.x`.
+
 ## Pre-Release Checklist
 
 1. Update version in `build.zig.zon` when needed.
