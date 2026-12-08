@@ -75,7 +75,7 @@ Zig 在这个领域有天然优势：显式内存管理、可预测性能、清�
 ## 版本要求
 
 `release/zig-0.16` 分支仅支持 Zig `0.16.x`，CI 使用 Zig `0.16.0`。
-如需固定发布版本，请使用带 `-zig0.16` 后缀的标签。
+如需固定发布版本，请使用 `zig0.16-v<zarrow-version>` 格式的标签。
 
 IPC 流使用 Zig 0.16 的 `std.Io.Reader` 和 `std.Io.Writer` 接口，参见
 [`examples/ipc_stream.zig`](../examples/ipc_stream.zig)。读取 IPC 文件时，
@@ -94,7 +94,7 @@ zig fetch --save "git+https://github.com/tylitianrui/zarrow#release/zig-0.16"
 如果你希望固定版本，建议使用 release tag：
 
 ```sh
-zig fetch --save "git+https://github.com/tylitianrui/zarrow#v<zarrow-version>-zig0.16"
+zig fetch --save "git+https://github.com/tylitianrui/zarrow#zig0.16-v<zarrow-version>"
 ```
 
 然后在 `build.zig` 中接入模块：

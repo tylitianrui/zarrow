@@ -73,7 +73,7 @@ The project favors correctness, explicit ownership, interop testing, and spec-al
 ## Requirements
 
 The `release/zig-0.16` branch supports only Zig `0.16.x`. CI uses Zig `0.16.0`.
-Use a release tag with the `-zig0.16` suffix to pin a release from this branch.
+Use a tag in the `zig0.16-v<zarrow-version>` format to pin a release from this branch.
 
 IPC streams use Zig 0.16's `std.Io.Reader` and `std.Io.Writer` interfaces; see
 [`examples/ipc_stream.zig`](examples/ipc_stream.zig). For IPC files, pass a
@@ -92,7 +92,7 @@ zig fetch --save "git+https://github.com/tylitianrui/zarrow#release/zig-0.16"
 For release-pinned usage, prefer a release tag:
 
 ```sh
-zig fetch --save "git+https://github.com/tylitianrui/zarrow#v<zarrow-version>-zig0.16"
+zig fetch --save "git+https://github.com/tylitianrui/zarrow#zig0.16-v<zarrow-version>"
 ```
 
 Then wire the module in your `build.zig`:
