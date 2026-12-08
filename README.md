@@ -76,27 +76,25 @@ The project favors correctness, explicit ownership, interop testing, and spec-al
 pin `0.17.0-dev.2267+48abf1a34` (nightly from 2026-09-22); Zig 0.17 has not
 yet had a stable release.
 
-Because Zig has frequent breaking changes between compiler versions, `zarrow` maintains versioned tags that encode both:
+Because Zig introduces breaking changes between compiler versions, `zarrow` uses release tags in the `zig<major>.<minor>-v<zarrow-version>` format:
 
-- `v<zarrow-version>` = zarrow release version
 - `zig0.16` = Zig compiler major/minor compatibility target
+- `v<zarrow-version>` = zarrow release version
 
-For example, `v0.0.2-zig0.16` means:
+For example, `zig0.16-v0.0.1` means:
 
-- zarrow release version `0.0.2`
 - Zig compatibility target `0.16.x`
+- zarrow release version `0.0.1`
 
 Recommended tag mapping:
 
-| Zig version | Use tag |
+| Zig version | Branch or tag |
 | --- | --- |
 | `0.17.0-dev.2267+48abf1a34` | `master` (development) |
-| `0.16.x` | `v<zarrow-version>-zig0.16` |
-| `0.15.x` | `v<zarrow-version>-zig0.15` |
-| `0.14.x` | `v<zarrow-version>-zig0.14` |
-| `0.13.x` | `v<zarrow-version>-zig0.13` |
+| `0.16.x` | `zig0.16-v<zarrow-version>` |
+| `0.15.x` | `zig0.15-v<zarrow-version>` |
 
-If you are using older Zig versions, use the matching `-zig0.xx` tag instead of `master`.
+If you are using an older Zig version, use a release tag with the matching Zig prefix instead of `master`.
 
 IPC streams use Zig's `std.Io.Reader` and `std.Io.Writer` interfaces; see
 [`examples/ipc_stream.zig`](examples/ipc_stream.zig). For IPC files, pass a
@@ -115,7 +113,7 @@ zig fetch --save "git+https://github.com/tylitianrui/zarrow#master"
 For release-pinned usage, prefer a release tag:
 
 ```sh
-zig fetch --save "git+https://github.com/tylitianrui/zarrow#v<zarrow-version>-zig0.16"
+zig fetch --save "git+https://github.com/tylitianrui/zarrow#zig0.16-v<zarrow-version>"
 ```
 
 Then wire the module in your `build.zig`:
