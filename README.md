@@ -72,28 +72,8 @@ The project favors correctness, explicit ownership, interop testing, and spec-al
 
 ## Requirements
 
-`master` currently targets Zig `0.16.x`.
-
-Because Zig has frequent breaking changes between compiler versions, `zarrow` maintains versioned tags that encode both:
-
-- `v<zarrow-version>` = zarrow release version
-- `zig0.16` = Zig compiler major/minor compatibility target
-
-For example, `v0.0.2-zig0.16` means:
-
-- zarrow release version `0.0.2`
-- Zig compatibility target `0.16.x`
-
-Recommended tag mapping:
-
-| Zig version | Use tag |
-| --- | --- |
-| `0.16.x` | `v<zarrow-version>-zig0.16` |
-| `0.15.x` | `v<zarrow-version>-zig0.15` |
-| `0.14.x` | `v<zarrow-version>-zig0.14` |
-| `0.13.x` | `v<zarrow-version>-zig0.13` |
-
-If you are using older Zig versions, use the matching `-zig0.xx` tag instead of `master`.
+The `release/zig-0.16` branch supports only Zig `0.16.x`. CI uses Zig `0.16.0`.
+Use a release tag with the `-zig0.16` suffix to pin a release from this branch.
 
 IPC streams use Zig 0.16's `std.Io.Reader` and `std.Io.Writer` interfaces; see
 [`examples/ipc_stream.zig`](examples/ipc_stream.zig). For IPC files, pass a
@@ -106,7 +86,7 @@ IPC streams use Zig 0.16's `std.Io.Reader` and `std.Io.Writer` interfaces; see
 Add `zarrow` to your Zig project:
 
 ```sh
-zig fetch --save "git+https://github.com/tylitianrui/zarrow#master"
+zig fetch --save "git+https://github.com/tylitianrui/zarrow#release/zig-0.16"
 ```
 
 For release-pinned usage, prefer a release tag:

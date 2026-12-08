@@ -6,7 +6,7 @@ const builtin = @import("builtin");
 comptime {
     const ver = builtin.zig_version;
     if (ver.major != 0 or ver.minor != 16) {
-        @compileError("zarrow master requires Zig 0.16.x. For Zig 0.15.x use branch release/zig-0.15");
+        @compileError("This version of zarrow supports only Zig 0.16.x");
     }
 }
 

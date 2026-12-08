@@ -168,7 +168,7 @@ pub fn FileWriter(comptime WriterType: type) type {
                 return;
             }
             const remain = self.stream_bytes.items.len - n;
-            std.mem.copyForwards(u8, self.stream_bytes.items[0..remain], self.stream_bytes.items[n..]);
+            @memmove(self.stream_bytes.items[0..remain], self.stream_bytes.items[n..]);
             self.stream_bytes.items.len = remain;
         }
 

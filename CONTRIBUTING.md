@@ -4,8 +4,8 @@ Thank you for contributing to `zarrow`.
 
 ## Development Setup
 
-1. Install Zig `0.15.x` (minimum `0.15.1`).
-2. Clone the repository.
+1. Install Zig `0.16.x` (CI uses `0.16.0`).
+2. Clone the repository and check out `release/zig-0.16`.
 3. Run:
 
 ```sh

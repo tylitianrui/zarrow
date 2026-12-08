@@ -74,32 +74,12 @@ Zig 在这个领域有天然优势：显式内存管理、可预测性能、清�
 
 ## 版本要求
 
-`master` 分支当前目标 Zig 版本为 `0.16.x`。
-
-由于 Zig 编译器版本间存在较多 breaking changes，`zarrow` 使用带编译器后缀的标签来维护多版本兼容：
-
-- `v<zarrow-version>` 表示 zarrow 的版本
-- `zig0.16` 表示目标 Zig 语言（编译器）版本
-
-例如：`v0.0.2-zig0.16` 表示：
-
-- zarrow 发布版本是 `0.0.2`
-- 兼容的 Zig 版本目标是 `0.16.x`
-
-推荐对应关系：
-
-| Zig 版本 | 使用标签 |
-| --- | --- |
-| `0.16.x` | `v<zarrow-version>-zig0.16` |
-| `0.15.x` | `v<zarrow-version>-zig0.15` |
-| `0.14.x` | `v<zarrow-version>-zig0.14` |
-| `0.13.x` | `v<zarrow-version>-zig0.13` |
+`release/zig-0.16` 分支仅支持 Zig `0.16.x`，CI 使用 Zig `0.16.0`。
+如需固定发布版本，请使用带 `-zig0.16` 后缀的标签。
 
 IPC 流使用 Zig 0.16 的 `std.Io.Reader` 和 `std.Io.Writer` 接口，参见
 [`examples/ipc_stream.zig`](../examples/ipc_stream.zig)。读取 IPC 文件时，
 向 `IpcFileReader` 传入 `*std.Io.File.Reader` 或 `*zarrow.IpcBufferReader`。
-
-如果你使用较老 Zig 版本，请优先使用对应的 `-zig0.xx` 标签，而不是 `master`。
 
 ---
 
@@ -108,7 +88,7 @@ IPC 流使用 Zig 0.16 的 `std.Io.Reader` 和 `std.Io.Writer` 接口，参见
 将 `zarrow` 添加到你的 Zig 项目：
 
 ```sh
-zig fetch --save "git+https://github.com/tylitianrui/zarrow#master"
+zig fetch --save "git+https://github.com/tylitianrui/zarrow#release/zig-0.16"
 ```
 
 如果你希望固定版本，建议使用 release tag：

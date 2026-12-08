@@ -36,7 +36,7 @@ fn digestHex(data: []const u8) [64]u8 {
 }
 
 fn normalizedLfAlloc(allocator: std.mem.Allocator, data: []const u8) ![]u8 {
-    var out: std.ArrayListUnmanaged(u8) = .empty;
+    var out: std.ArrayList(u8) = .empty;
     try out.ensureTotalCapacity(allocator, data.len);
     errdefer out.deinit(allocator);
 
@@ -73,9 +73,9 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const allocator = std.heap.page_allocator;
 
-    var missing: std.ArrayListUnmanaged([]const u8) = .empty;
+    var missing: std.ArrayList([]const u8) = .empty;
     defer missing.deinit(allocator);
-    var mismatched: std.ArrayListUnmanaged([]const u8) = .empty;
+    var mismatched: std.ArrayList([]const u8) = .empty;
     defer {
         for (mismatched.items) |line| allocator.free(line);
         mismatched.deinit(allocator);

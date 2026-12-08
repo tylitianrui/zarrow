@@ -49,8 +49,8 @@ pub fn main(init: std.process.Init) !void {
 
     try patchBackslashes(init.io, allocator, path);
 
-    const dir = std.fs.path.dirname(path) orelse return;
-    const union_path = try std.fs.path.join(allocator, &.{ dir, "org", "apache", "arrow", "flatbuf", "Union.fb.zig" });
+    const dir = std.Io.Dir.path.dirname(path) orelse return;
+    const union_path = try std.Io.Dir.path.join(allocator, &.{ dir, "org", "apache", "arrow", "flatbuf", "Union.fb.zig" });
     defer allocator.free(union_path);
     try patchUnionMissingSemicolon(init.io, allocator, union_path);
 }
