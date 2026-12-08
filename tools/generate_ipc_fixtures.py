@@ -9,6 +9,7 @@ import sys
 import pyarrow as pa
 import pyarrow.ipc as ipc
 
+REQUIRED_PYTHON_VERSION = "3.11"
 REQUIRED_PYARROW_VERSION = "23.0.1"
 
 
@@ -73,9 +74,11 @@ def make_multi_batch() -> tuple[pa.Schema, list[pa.RecordBatch]]:
 
 
 def main() -> None:
-    if sys.version_info[:2] != (3, 11):
+    python_version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    if python_version != REQUIRED_PYTHON_VERSION:
         raise SystemExit(
-            f"Python 3.11 is required to generate stable fixtures; got {sys.version.split()[0]}"
+            f"Python {REQUIRED_PYTHON_VERSION} is required to generate stable fixtures; "
+            f"got {sys.version.split()[0]}"
         )
 
     if pa.__version__ != REQUIRED_PYARROW_VERSION:
@@ -98,7 +101,7 @@ def main() -> None:
 
     version_path = out_dir / "pyarrow_version.txt"
     version_path.write_text(
-        f"python {sys.version.split()[0]}\npyarrow {pa.__version__}\n",
+        f"python {python_version}\npyarrow {pa.__version__}\n",
         encoding="utf-8",
     )
 
