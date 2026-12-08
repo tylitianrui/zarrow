@@ -40,7 +40,7 @@
 
 ## Compatibility Notes
 
-- Minimum Zig: `0.15.1`.
+- Supported Zig series: `0.16.x` (minimum `0.16.0`).
 - Arrow Go IPC:
   - main lane targets Go `1.24.x`;
   - version-smoke lane validates Go `1.23.x` and `1.24.x`.
