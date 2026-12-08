@@ -112,6 +112,9 @@ pub const EndiannessMode = stream_writer.EndiannessMode;
 
 pub const default_max_metadata_bytes: usize = 64 * 1024 * 1024;
 pub const default_max_body_bytes: usize = 1024 * 1024 * 1024;
+pub const default_max_decompressed_buffer_bytes: usize = 256 * 1024 * 1024;
+pub const default_max_decompressed_batch_bytes: usize = 1024 * 1024 * 1024;
+pub const default_max_compression_ratio: usize = 1024;
 
 pub const ReaderOptions = struct {
     endianness_mode: EndiannessMode = .strict,
@@ -119,6 +122,26 @@ pub const ReaderOptions = struct {
     max_metadata_bytes: usize = default_max_metadata_bytes,
     /// Maximum encoded body size accepted for one IPC message.
     max_body_bytes: usize = default_max_body_bytes,
+    /// Maximum decoded size accepted for one compressed IPC buffer.
+    max_decompressed_buffer_bytes: usize = default_max_decompressed_buffer_bytes,
+    /// Maximum padded decoded size accepted across all buffers in one batch.
+    max_decompressed_batch_bytes: usize = default_max_decompressed_batch_bytes,
+    /// Maximum decoded-to-compressed size ratio accepted for one buffer.
+    max_compression_ratio: usize = default_max_compression_ratio,
+};
+
+const DecodeLimits = struct {
+    max_buffer_bytes: usize = default_max_decompressed_buffer_bytes,
+    max_batch_bytes: usize = default_max_decompressed_batch_bytes,
+    max_compression_ratio: usize = default_max_compression_ratio,
+
+    fn fromReaderOptions(options: ReaderOptions) DecodeLimits {
+        return .{
+            .max_buffer_bytes = options.max_decompressed_buffer_bytes,
+            .max_batch_bytes = options.max_decompressed_batch_bytes,
+            .max_compression_ratio = options.max_compression_ratio,
+        };
+    }
 };
 
 pub const OwnedTensorLikeMessage = struct {
@@ -219,6 +242,7 @@ pub fn StreamReader(comptime ReaderType: type) type {
                             msg.msg.header.DictionaryBatch.?,
                             msg.body.?,
                             msg.msg.version,
+                            DecodeLimits.fromReaderOptions(self.options),
                         );
                     },
                     .RecordBatch => {
@@ -230,6 +254,7 @@ pub fn StreamReader(comptime ReaderType: type) type {
                             msg.body.?,
                             &self.dictionary_values,
                             msg.msg.version,
+                            DecodeLimits.fromReaderOptions(self.options),
                         );
                     },
                     // Tensor/SparseTensor are valid IPC message headers but are
@@ -666,6 +691,7 @@ pub fn ingestDictionaryBatchFromMessageMetadata(
         msg_t.header.DictionaryBatch.?,
         body,
         msg_t.version,
+        .{},
     );
 }
 
@@ -686,6 +712,7 @@ pub fn buildRecordBatchFromMessageMetadata(
         body,
         dictionary_values,
         msg_t.version,
+        .{},
     );
 }
 
@@ -1132,6 +1159,7 @@ fn buildRecordBatchFromFlatbuf(
     body: array_data.SharedBuffer,
     dictionary_values: *const std.AutoHashMap(i64, ArrayRef),
     metadata_version: fbs.MetadataVersion,
+    decode_limits: DecodeLimits,
 ) (StreamError || array_data.ValidationError || record_batch.RecordBatchError || error{OutOfMemory})!RecordBatch {
     // schema_ref is already retained by the caller; track it so early‑error paths release it.
     var schema_taken = false;
@@ -1146,7 +1174,7 @@ fn buildRecordBatchFromFlatbuf(
         allocator.free(columns);
     }
 
-    var decoded = try decodeRecordBatchBody(allocator, record_batch_t, body);
+    var decoded = try decodeRecordBatchBody(allocator, record_batch_t, body, decode_limits);
     defer decoded.deinit(allocator);
 
     var node_index: usize = 0;
@@ -1523,6 +1551,7 @@ fn decodeRecordBatchBody(
     allocator: std.mem.Allocator,
     record_batch_t: *fbs.RecordBatchT,
     body: array_data.SharedBuffer,
+    limits: DecodeLimits,
 ) (StreamError || error{OutOfMemory})!DecodedRecordBatchBody {
     if (record_batch_t.compression == null) {
         return .{
@@ -1574,15 +1603,21 @@ fn decodeRecordBatchBody(
         const uncompressed_len_i64 = std.mem.readInt(i64, &ulen_bytes, .little);
         const payload = chunk[8..];
 
-        const part = if (uncompressed_len_i64 == -1)
-            body.slice(start + 8, end) catch return StreamError.InvalidBody
+        const part_len: usize = if (uncompressed_len_i64 == -1)
+            payload.len
         else blk: {
             if (uncompressed_len_i64 < 0) return StreamError.InvalidBody;
             const expected_len = std.math.cast(usize, uncompressed_len_i64) orelse return StreamError.InvalidBody;
-            break :blk switch (compression.codec) {
-                .ZSTD => try decompressZstdPayload(allocator, payload, expected_len),
-                .LZ4_FRAME => try decompressLz4FramePayload(allocator, payload, expected_len),
-            };
+            try enforceCompressionRatio(expected_len, payload.len, limits.max_compression_ratio);
+            break :blk expected_len;
+        };
+        const next_cursor = try reserveDecodedBuffer(cursor, part_len, limits);
+
+        const part = if (uncompressed_len_i64 == -1)
+            body.slice(start + 8, end) catch return StreamError.InvalidBody
+        else switch (compression.codec) {
+            .ZSTD => try decompressZstdPayload(allocator, payload, part_len),
+            .LZ4_FRAME => try decompressLz4FramePayload(allocator, payload, part_len),
         };
 
         decoded_parts[i] = part;
@@ -1591,7 +1626,7 @@ fn decodeRecordBatchBody(
             .length = std.math.cast(i64, part.len()) orelse return StreamError.InvalidBody,
         };
         part_count += 1;
-        cursor = std.math.add(usize, cursor, format.paddedLen(part.len())) catch return StreamError.InvalidBody;
+        cursor = next_cursor;
     }
 
     const decoded_body = if (cursor == 0)
@@ -1624,25 +1659,39 @@ fn decodeRecordBatchBody(
     };
 }
 
+fn enforceCompressionRatio(expected_len: usize, compressed_len: usize, max_ratio: usize) StreamError!void {
+    if (expected_len == 0) return;
+    if (compressed_len == 0 or max_ratio == 0) return StreamError.ResourceLimitExceeded;
+    const max_expanded = std.math.mul(usize, compressed_len, max_ratio) catch return;
+    if (expected_len > max_expanded) return StreamError.ResourceLimitExceeded;
+}
+
+fn reserveDecodedBuffer(cursor: usize, decoded_len: usize, limits: DecodeLimits) StreamError!usize {
+    if (decoded_len > limits.max_buffer_bytes) return StreamError.ResourceLimitExceeded;
+    const padded_len = std.math.add(usize, decoded_len, format.padLen(decoded_len)) catch
+        return StreamError.ResourceLimitExceeded;
+    const next_cursor = std.math.add(usize, cursor, padded_len) catch
+        return StreamError.ResourceLimitExceeded;
+    if (next_cursor > limits.max_batch_bytes) return StreamError.ResourceLimitExceeded;
+    return next_cursor;
+}
+
 fn decompressZstdPayload(
     allocator: std.mem.Allocator,
     payload: []const u8,
     expected_len: usize,
 ) (StreamError || error{OutOfMemory})!array_data.SharedBuffer {
-    var out: std.Io.Writer.Allocating = .init(allocator);
-    defer out.deinit();
-
-    var in: std.Io.Reader = .fixed(payload);
-    var zstd_stream: std.compress.zstd.Decompress = .init(&in, &.{}, .{});
-    _ = zstd_stream.reader.streamRemaining(&out.writer) catch return StreamError.InvalidBody;
-
-    const decoded = try out.toOwnedSlice();
-    defer allocator.free(decoded);
-    if (decoded.len != expected_len) return StreamError.InvalidBody;
-
-    var owned = try buffer.OwnedBuffer.init(allocator, decoded.len);
-    @memcpy(owned.data[0..decoded.len], decoded);
-    return try owned.toShared(decoded.len);
+    const syms = compression_dynlib.loadZstdSymbols() catch return StreamError.UnsupportedType;
+    var owned = try buffer.OwnedBuffer.init(allocator, expected_len);
+    errdefer owned.deinit();
+    const written = syms.*.decompress(
+        if (expected_len == 0) null else @ptrCast(owned.data.ptr),
+        expected_len,
+        if (payload.len == 0) null else @ptrCast(payload.ptr),
+        payload.len,
+    );
+    if (syms.*.is_error(written) != 0 or written != expected_len) return StreamError.InvalidBody;
+    return try owned.toShared(expected_len);
 }
 
 fn decompressLz4FramePayload(
@@ -1716,10 +1765,11 @@ fn ingestDictionaryBatchWithMap(
     dictionary_batch_t: *fbs.DictionaryBatchT,
     body: array_data.SharedBuffer,
     metadata_version: fbs.MetadataVersion,
+    decode_limits: DecodeLimits,
 ) (StreamError || array_data.ValidationError || error{OutOfMemory})!void {
     const record_batch_t = dictionary_batch_t.data orelse return StreamError.InvalidMetadata;
     const value_type = findDictionaryValueType(schema, dictionary_batch_t.id) orelse return StreamError.InvalidMetadata;
-    var decoded = try decodeRecordBatchBody(allocator, record_batch_t, body);
+    var decoded = try decodeRecordBatchBody(allocator, record_batch_t, body, decode_limits);
     defer decoded.deinit(allocator);
 
     var node_index: usize = 0;
@@ -3955,7 +4005,34 @@ test "ipc reader handles body compression framing for zstd and lz4 codecs" {
         try std.testing.expectEqual(@as(i32, 10), try arr.value(0));
         try std.testing.expect(arr.isNull(1));
         try std.testing.expectEqual(@as(i32, 30), try arr.value(2));
+
+        var limited_buffer_stream = std.Io.Reader.fixed(out.written());
+        var limited_buffer_reader = StreamReader(@TypeOf(&limited_buffer_stream)).initWithOptions(
+            allocator,
+            &limited_buffer_stream,
+            .{ .max_decompressed_buffer_bytes = 1 },
+        );
+        defer limited_buffer_reader.deinit();
+        _ = try limited_buffer_reader.readSchema();
+        try std.testing.expectError(StreamError.ResourceLimitExceeded, limited_buffer_reader.nextRecordBatch());
+
+        var limited_batch_stream = std.Io.Reader.fixed(out.written());
+        var limited_batch_reader = StreamReader(@TypeOf(&limited_batch_stream)).initWithOptions(
+            allocator,
+            &limited_batch_stream,
+            .{ .max_decompressed_batch_bytes = 1 },
+        );
+        defer limited_batch_reader.deinit();
+        _ = try limited_batch_reader.readSchema();
+        try std.testing.expectError(StreamError.ResourceLimitExceeded, limited_batch_reader.nextRecordBatch());
     }
+}
+
+test "ipc reader enforces compressed buffer expansion ratio" {
+    try enforceCompressionRatio(1024, 1, 1024);
+    try std.testing.expectError(StreamError.ResourceLimitExceeded, enforceCompressionRatio(1025, 1, 1024));
+    try std.testing.expectError(StreamError.ResourceLimitExceeded, enforceCompressionRatio(1, 0, 1024));
+    try std.testing.expectError(StreamError.ResourceLimitExceeded, enforceCompressionRatio(1, 1, 0));
 }
 
 test "ipc reader decodes real lz4 frame payload for compressed record batch body" {
@@ -3995,7 +4072,7 @@ test "ipc reader decodes real lz4 frame payload for compressed record batch body
         .variadicBufferCounts = try std.ArrayList(i64).initCapacity(allocator, 0),
     };
 
-    var decoded = try decodeRecordBatchBody(allocator, rb, body);
+    var decoded = try decodeRecordBatchBody(allocator, rb, body, .{});
     defer decoded.deinit(allocator);
     try std.testing.expect(decoded.body.len() >= raw.len);
     try std.testing.expectEqual(@as(i64, @intCast(raw.len)), decoded.buffers_meta[1].length);
