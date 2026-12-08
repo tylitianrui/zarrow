@@ -86,13 +86,14 @@ For example, `zig0.16-v0.0.1` means:
 - Zig compatibility target `0.16.x`
 - zarrow release version `0.0.1`
 
-Recommended tag mapping:
+Recommended branch and tag mapping:
 
-| Zig version | Branch or tag |
-| --- | --- |
-| `0.17.0-dev.2267+48abf1a34` | `master` (development) |
-| `0.16.x` | `zig0.16-v<zarrow-version>` |
-| `0.15.x` | `zig0.15-v<zarrow-version>` |
+| Zig version | Branch | Tags |
+| --- | --- | --- |
+| `0.17.0-dev` | `master` (development) | — |
+| `0.17.x` | `release/zig-0.17` | — |
+| `0.16.x` | `release/zig-0.16` | <ul><li>`zig0.16-v0.0.1`</li></ul>  |
+| `0.15.x` | `release/zig-0.15` | <ul><li>`zig0.15-v0.0.1`</li></ul>  |
 
 If you are using an older Zig version, use a release tag with the matching Zig prefix instead of `master`.
 
@@ -110,10 +111,12 @@ Add `zarrow` to your Zig project:
 zig fetch --save "git+https://github.com/tylitianrui/zarrow#master"
 ```
 
-For release-pinned usage, prefer a release tag:
+For release-pinned usage, prefer a release tag that matches your Zig version.
+
+For example, `zig0.16-v0.0.1` pins zarrow `0.0.1` for Zig `0.16.x`:
 
 ```sh
-zig fetch --save "git+https://github.com/tylitianrui/zarrow#zig0.16-v<zarrow-version>"
+zig fetch --save "git+https://github.com/tylitianrui/zarrow#zig0.16-v0.0.1"
 ```
 
 Then wire the module in your `build.zig`:
